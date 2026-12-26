@@ -18,8 +18,8 @@ For adult books, Milky opens the Shelfmates root URL with these query parameters
 
 The producer sends a normal HTTPS URL, not `shelfmates://save`. The web and
 native receivers accept this exact URL contract. The web receiver in
-`web/src/App.tsx` and the Android receiver in `MainActivity` both retain the
-request until the reader has authenticated and completed role selection.
+`web/src/App.tsx` and the Android receiver in `MainActivity` both retain
+the request until the reader has authenticated and completed role selection.
 
 ## Shared catalogue resolution and fallback
 
@@ -47,28 +47,28 @@ destination.
 The Android manifest declares the live Firebase host
 `https://shelfmate-89898.web.app/` with `android:autoVerify="true"`.
 The custom alias `shelfmates.atomic-shelf.com` remains accepted by the parser,
-but Milky uses the Firebase host until DNS ownership is completed. Automatic
-opening requires a public Digital Asset Links statement at
-`https://shelfmate-89898.web.app/.well-known/assetlinks.json`, served over
-HTTPS without redirects and with the correct release signing certificate.
+but Milky uses the Firebase host until DNS ownership is completed.
 
-The application ID is `com.aistudio.shelfmates.readery`. The Android release
-signing configuration expects `KEYSTORE_PATH`, `STORE_PASSWORD`, and
-`KEY_PASSWORD`; CI currently builds a debug APK and does not have the release
-keystore. Do not publish a debug or guessed fingerprint as the production
-association. Obtain the SHA-256 certificate fingerprint from the Play Console
-App Signing page if Play App Signing is used, or from the actual release
-keystore if the APK is distributed directly.
+The application ID is `com.aistudio.shelfmates.readery`. The Digital Asset
+Links statement is now committed at
+`web/public/.well-known/assetlinks.json`, using the initial release
+certificate SHA-256 fingerprint supplied for this never-before-published app.
+The statement is for the Firebase host and is served from
+`https://shelfmate-89898.web.app/.well-known/assetlinks.json`. Firebase
+Hosting's configuration serves this static file before the SPA rewrite with
+`Content-Type: application/json` and `Cache-Control: no-cache`.
 
-After the release fingerprint is supplied, add the matching statement to
-`web/public/.well-known/assetlinks.json`, deploy the Shelfmates web root, and
-verify the domain on a device with `adb shell pm verify-app-links --re-verify
-com.aistudio.shelfmates.readery` followed by
+The release keystore remains outside Git at
+`%USERPROFILE%\AndroidSigning\Shelfmates\shelfmates-release.jks`.
+Back it up securely; never commit the keystore or passwords. If Play App
+Signing is enabled later, use the Play app-signing certificate fingerprint
+for the published Play build if it differs from this initial certificate.
+
+After review and an explicitly approved Firebase Hosting deployment, verify
+the URL returns HTTP 200 without redirects and with the correct content type.
+On a device with the release-signed app, run
+`adb shell pm verify-app-links --re-verify com.aistudio.shelfmates.readery`
+followed by
 `adb shell pm get-app-links com.aistudio.shelfmates.readery`.
-
-Firebase Hosting previously ignored dotfiles through `**/.*`; this branch
-removes that exclusion and sets the correct JSON content type so a future
-`web/public/.well-known/assetlinks.json` is deployable. The file itself remains
-blocked on the actual release signing fingerprint. The custom domain also
-remains blocked on DNS ownership records. No production assetlinks file or
-deployment is created by this feature branch.
+The custom hostname remains a future alias until its Cloudflare DNS CNAME and
+ACME TXT records are published and Firebase reports it as hosted.
