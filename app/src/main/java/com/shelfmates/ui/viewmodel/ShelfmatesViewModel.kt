@@ -1370,6 +1370,30 @@ class ShelfmatesViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private var catalogueSaving = false
+
+    fun consumeCatalogueSave() {
+        if (catalogueSaving || !firebaseAuthState.value.isAuthenticated || _userRole.value == null) return
+        val prefs = getApplication<android.app.Application>().getSharedPreferences("catalogue_handoff", android.content.Context.MODE_PRIVATE)
+        val raw = prefs.getString("pending", null) ?: return
+        val book = com.shelfmates.data.model.CatalogueHandoff.fromJson(raw) ?: return
+        catalogueSaving = true
+        viewModelScope.launch {
+            try {
+                val user = repository.currentUser.firstOrNull() ?: return@launch
+                val uid = firebaseAuthState.value.uid ?: return@launch
+                if (user.id != uid) return@launch
+                val result = repository.saveCatalogueHandoff(user, book)
+                if (result.isSuccess) {
+                    if (prefs.getString("pending", null) == raw) prefs.edit().remove("pending").apply()
+                    _uiState.value = _uiState.value.copy(userFeedbackMessage = "Saved ${book.title} to To Read.")
+                } else {
+                    _uiState.value = _uiState.value.copy(userFeedbackMessage = "Could not sync the book. Reopen the link to retry.")
+                }
+            } finally { catalogueSaving = false }
+        }
+    }
+
     fun saveGoogleBookToShelf(
         book: GoogleBookVolumeItem,
         category: String = com.shelfmates.data.local.BookShelfCategory.TO_READ,

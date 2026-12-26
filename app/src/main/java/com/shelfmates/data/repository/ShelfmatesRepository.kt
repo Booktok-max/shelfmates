@@ -996,6 +996,21 @@ class ShelfmatesRepository(private val dao: ShelfmatesDao) {
             }
         }
 
+    suspend fun saveCatalogueHandoff(user: UserEntity, book: com.shelfmates.data.model.CatalogueHandoff): Result<Unit> {
+        val id = book.shelfId(user.id)
+        val existing = dao.getAllSavedBooksDirect(user.id).firstOrNull { it.id == id }
+        val entity = existing ?: SavedBookEntity(
+            id = id, userId = user.id, googleBooksId = book.identity,
+            title = book.title, authors = book.author, coverUrl = book.cover,
+            description = book.description, isbn13 = book.isbn,
+            category = BookShelfCategory.TO_READ, syncState = "PENDING"
+        )
+        dao.insertSavedBook(entity)
+        val result = firebaseService.syncBookToFirestoreShelf(user.id, entity)
+        if (result.isSuccess) dao.insertSavedBook(entity.copy(syncState = "SYNCED", cloudSyncedAt = System.currentTimeMillis()))
+        return result
+    }
+
     suspend fun saveGoogleBookToShelf(
         user: UserEntity,
         book: GoogleBookVolumeItem,

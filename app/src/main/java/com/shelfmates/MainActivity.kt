@@ -1,6 +1,7 @@
 package com.shelfmates
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        captureCatalogueIntent(intent)
         enableEdgeToEdge()
         setContent {
             MyApplicationTheme {
@@ -45,6 +47,9 @@ class MainActivity : ComponentActivity() {
                     // A role on its own is not a login: it has no uid to be saved
                     // under, so treating it as one would let an unauthenticated
                     // user straight into the app.
+                    LaunchedEffect(isSignedIn, userRole) {
+                        if (isSignedIn && userRole != null) viewModel.consumeCatalogueSave()
+                    }
                     when (resolveAuthDestination(isSignedIn, userRole)) {
                         AuthDestination.MAIN -> MainScreen(viewModel = viewModel)
                         AuthDestination.SIGN_IN, AuthDestination.ROLE_SELECTION -> LoginScreen(
@@ -61,5 +66,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (captureCatalogueIntent(intent)) viewModel.consumeCatalogueSave()
+    }
+
+    private fun captureCatalogueIntent(intent: Intent?): Boolean {
+        val uri = intent?.data ?: return false
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "shelfmates" || uri.host != "save") return false
+        val book = com.shelfmates.data.model.CatalogueHandoff.parse(uri.toString()) ?: return false
+        getSharedPreferences("catalogue_handoff", MODE_PRIVATE).edit().putString("pending", book.toJson()).apply()
+        return true
     }
 }
