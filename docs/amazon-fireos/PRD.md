@@ -100,7 +100,7 @@ The Android handoff branch is a strong candidate for selective reuse, but its co
 ### 7.3 Cross-app handoff
 
 - [ ] Document current producer and receiver contract, including URL/intent, fields, version, auth/session continuation and error states.
-- [ ] Test handoff from StoryPal to Shelfmates on a Fire tablet.
+- [ ] Test each existing producer-to-receiver handoff path on Fire tablets. Current code evidence shows StoryPal captures Atomic Shelf/Milky-style inbound handoff parameters; do not label this as StoryPal→Shelfmates unless a producer path is found.
 - [ ] Correct title/author/ISBN/edition identity is retained; ambiguous matches require user confirmation.
 - [ ] User can select/create a shelf and complete save.
 - [ ] Save is visible after refresh/relaunch and later sign-in.
@@ -196,3 +196,5 @@ Evidence must include exact branch/commit, changed files, commands, CI run, test
 3. Implement the smallest viable Shelfmates Fire OS slice and StoryPal shell spike, then stop at a reviewable milestone with test evidence.
 
 **Current state at PRD creation:** branches created; no application source code, backend, production service, credentials, database or store listing changed. Documentation commit is the first remote change on each feature branch.
+
+**Audit amendment (2026-12-26):** Shelfmates current native sign-in only exposes Google Credential Manager and anonymous sign-in; the visible email/password fields do not currently call Firebase email/password methods. Fire OS therefore requires a real supported sign-in path, not merely hiding Google sign-in. The existing native Shelfmates handoff branch is 9 commits ahead of current main, but current main does not yet include its Android intent receiver. StoryPal currently captures Atomic Shelf/Milky-style inbound query parameters and resolves child-screened catalogue matches; it uses same-origin relative API calls and secure HTTP-only sp_session cookies. A bundled Capacitor app calling a remote API changes the origin and needs a deliberate cookie/CORS/session design. These findings are recorded in FEASIBILITY-AUDIT.md.
