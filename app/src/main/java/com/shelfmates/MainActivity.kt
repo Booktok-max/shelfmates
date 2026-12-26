@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -74,10 +75,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun captureCatalogueIntent(intent: Intent?): Boolean {
-        val uri = intent?.data ?: return false
-        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "shelfmates" || uri.host != "save") return false
+        if (intent?.action != Intent.ACTION_VIEW) return false
+        val uri = intent.data ?: return false
         val book = com.shelfmates.data.model.CatalogueHandoff.parse(uri.toString()) ?: return false
-        getSharedPreferences("catalogue_handoff", MODE_PRIVATE).edit().putString("pending", book.toJson()).apply()
+        getSharedPreferences("catalogue_handoff", MODE_PRIVATE)
+            .edit()
+            .putString("pending", book.toJson())
+            .apply()
         return true
     }
 }
