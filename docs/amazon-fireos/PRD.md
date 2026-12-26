@@ -128,7 +128,31 @@ Keep Kotlin/Compose. Add a dedicated Fire OS build flavour or distribution confi
 
 Run a time-boxed Capacitor feasibility spike. Verify support for the required Fire OS API level, WebView, cookies/session model, audio, file access, deep links and permissions. If Capacitor cannot meet a critical requirement, compare a minimal native WebView shell before considering a rewrite. Keep the Express backend remote and unchanged unless a separately approved API adjustment is necessary.
 
-## 10. Estimates
+## 10. Access-constrained validation and release strategy
+
+The project owner currently has neither a physical Amazon Fire tablet nor Amazon Developer Console access. This is **not a development blocker**; it is a release-validation and submission dependency.
+
+### Development can proceed without either prerequisite
+- Use the Android emulator for API-level, install, launch, layout, navigation and automated UI testing. Configure a Fire-compatible virtual device profile where available; label it as an emulator, not a physical Fire OS result.
+- Use GitHub Actions for reproducible Gradle builds, unit tests, lint/type checks and StoryPal tests.
+- Use static dependency/manifest/API audits and targeted regression tests for GMS assumptions, permissions, deep links, session handling and handoff.
+- Produce unsigned/debug APKs and non-production release-candidate artifacts as appropriate. Do not create or commit release signing credentials.
+- Keep all production Firebase, Firestore, StoryPal API, database, CORS and cookie settings unchanged.
+
+### Final release dependencies
+- Owner creates and retains the Amazon Developer account and Console access. The account must be under the legal person/entity that should own both listings.
+- Before Appstore submission, arrange a real Fire tablet test through an independent tester, partner or available Amazon testing programme. Capture model, Fire OS version, install evidence, screenshots/video, logs and completed test checklist.
+- Confirm account access, app ownership, privacy disclosures, child-safety/store metadata and signing ownership before creating final listings.
+- No Appstore submission or publication occurs without separate explicit approval.
+
+### Evidence labels
+- **EMULATOR VERIFIED** — passed on named emulator image/API; not proof of physical Fire OS.
+- **CI VERIFIED** — passed in a named remote CI run.
+- **PHYSICAL FIRE VERIFIED** — passed on a named Fire tablet and Fire OS version.
+- **NOT TESTED** — no evidence yet.
+A release-critical requirement cannot be marked fully accepted using emulator or CI evidence alone.
+
+## 11. Estimates
 
 Initial engineering estimates (one developer; existing services available; excludes Amazon review queue and procurement lead time):
 
@@ -145,8 +169,8 @@ These estimates are provisional until the full dependency, API, local environmen
 
 | Requirement | Status |
 |---|---|
-| Amazon Developer account and Console access | To verify/procure |
-| Physical Fire tablet (preferably Fire HD 10 or newer) | To verify/procure |
+| Amazon Developer account and Console access | Owner to register; not yet available |
+| Physical Fire tablet (preferably Fire HD 10 or newer) | Not owned/available; arrange external tester before submission |
 | Android Studio, compatible JDK, Android SDK/build tools | Local environment audit required |
 | Node.js 22, Bun and StoryPal dependencies | Local environment audit required |
 | Existing Firebase/Amazon auth configuration and provider feasibility | Audit required |
@@ -191,10 +215,10 @@ Evidence must include exact branch/commit, changed files, commands, CI run, test
 
 ## 15. Immediate next actions
 
-1. Complete the full dependency/API/handoff audit on both current-main baselines.
-2. Run a Fire OS feasibility spike and local toolchain/device inventory; decide the StoryPal shell only after evidence.
-3. Implement the smallest viable Shelfmates Fire OS slice and StoryPal shell spike, then stop at a reviewable milestone with test evidence.
+1. Implement and test the smallest safe Shelfmates Fire OS authentication/handoff slice on the isolated branch; do not change Firebase project settings or migrate accounts without approval.
+2. Run the StoryPal shell/session feasibility spike without changing production API, cookie or CORS settings; preserve the current HTTP-only session security model.
+3. Establish emulator/CI evidence now, while the owner registers the Amazon Developer account and an external physical-device test is arranged for the release gate.
 
-**Current state at PRD creation:** branches created; no application source code, backend, production service, credentials, database or store listing changed. Documentation commit is the first remote change on each feature branch.
+**Current state at PRD creation:** branches created; no application source code, backend, production service, credentials, database or store listing changed. Documentation commit is the first remote change on each feature branch. **Access update (2026-12-26):** owner has confirmed no physical Fire tablet and no Amazon Developer Console account. Development proceeds using emulator and CI evidence; physical Fire testing and Appstore submission remain explicit release gates.
 
 **Audit amendment (2026-12-26):** Shelfmates current native sign-in only exposes Google Credential Manager and anonymous sign-in; the visible email/password fields do not currently call Firebase email/password methods. Fire OS therefore requires a real supported sign-in path, not merely hiding Google sign-in. The existing native Shelfmates handoff branch is 9 commits ahead of current main, but current main does not yet include its Android intent receiver. StoryPal currently captures Atomic Shelf/Milky-style inbound query parameters and resolves child-screened catalogue matches; it uses same-origin relative API calls and secure HTTP-only sp_session cookies. A bundled Capacitor app calling a remote API changes the origin and needs a deliberate cookie/CORS/session design. These findings are recorded in FEASIBILITY-AUDIT.md.
