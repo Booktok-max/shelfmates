@@ -74,6 +74,9 @@ class MainActivity : ComponentActivity() {
         if (captureCatalogueIntent(intent)) viewModel.consumeCatalogueSave()
     }
 
+    // Milky Readers sends HTTPS links with saveBookTitle/saveBookAuthor and
+    // optional ISBN, cover and description query parameters. Keep the parsed
+    // request in private storage until authentication and role selection finish.
     private fun captureCatalogueIntent(intent: Intent?): Boolean {
         if (intent?.action != Intent.ACTION_VIEW) return false
         val uri = intent.data ?: return false
