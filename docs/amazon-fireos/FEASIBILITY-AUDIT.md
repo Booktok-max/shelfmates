@@ -17,8 +17,8 @@
 - Current native sign-in calls Google Credential Manager / Google ID token and Firebase GoogleAuthProvider.
 - Current FirebaseService exposes Google sign-in and anonymous sign-in; no Firebase email/password sign-in or account creation methods were found.
 - The current login UI displays email and password fields, but the Continue action only requests role selection; it does not authenticate with those fields. This is a concrete existing gap that blocks a reliable non-GMS sign-in route.
-- Current dependency catalog includes credentials-play-services-auth, googleid and Firebase App Check reCAPTCHA. These require an explicit Fire OS strategy.
-- Firebase Auth and Firestore themselves must be verified independently; do not blanket-remove Firebase.
+- Current dependency catalog includes credentials-play-services-auth and googleid for Google sign-in. Firebase App Check reCAPTCHA is listed by Firebase as Play-services-recommended (not required), while App Check Play Integrity is listed as requiring Play services. Firebase custom App Check providers are supported without Play services but require a secure token-issuance backend. Keep current App Check enforcement intact; test the existing reCAPTCHA path on Fire OS before selecting a custom provider.
+- Official Firebase dependency guidance updated 2026-12-18 lists Firebase Authentication, Cloud Firestore and Firebase AI Logic as not requiring Google Play services. The existing Firebase backend can therefore remain; Google Credential Manager/Google ID remains the Google-specific sign-in dependency.
 - Main Android manifest currently declares INTERNET, RECORD_AUDIO and MODIFY_AUDIO_SETTINGS and only a launcher activity. It does not currently declare the old branch's incoming HTTPS intent filter.
 - Existing app ID is com.aistudio.shelfmates.readery; do not rename without a distribution/upgrade reason.
 - Current build signing config expects protected environment variables / keystore. Do not create or commit production signing secrets during this phase.
@@ -86,12 +86,13 @@ Official references:
 - https://developer.amazon.com/docs/app-submission/migrate-existing-app
 
 ## Outstanding checks
-1. Confirm Firebase library GMS requirements and Fire OS-supported App Check strategy; verify whether email/password auth can be used without Play Services in the configured Firebase project.
-2. Inspect exact Shelfmates role/profile creation and guest account upgrade semantics before implementing email/password.
-3. Run the existing Shelfmates Gradle workflow and StoryPal CI on the feature branches after any code changes.
-4. Inspect StoryPal deployed origin, CORS configuration and cookie domain/SameSite requirements without changing production.
-5. Obtain a physical Fire tablet model/Fire OS version and local read-only toolchain inventory.
-6. Confirm Amazon Developer account and store-listing ownership/access.
+1. Implement email/password authentication for Fire OS; Firebase Authentication itself is documented as not requiring Google Play services. Verify Email/Password is enabled in the Firebase project without changing project settings until authorized. Design account linking so existing Google users can retain their current Firebase UID and shelves.
+2. Test current App Check reCAPTCHA on Fire OS; if unsuitable, design a custom provider and secure token-issuance backend rather than disabling enforcement.
+3. Inspect exact Shelfmates role/profile creation and guest account upgrade semantics before implementing email/password.
+4. Run the existing Shelfmates Gradle workflow and StoryPal CI on the feature branches after any code changes.
+5. Inspect StoryPal deployed origin, CORS configuration and cookie domain/SameSite requirements without changing production.
+6. Obtain a physical Fire tablet model/Fire OS version and local read-only toolchain inventory.
+7. Confirm Amazon Developer account and store-listing ownership/access.
 
 ## Tests and evidence
 - Source files and GitHub trees inspected remotely.
