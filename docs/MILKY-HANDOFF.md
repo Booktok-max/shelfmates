@@ -16,40 +16,54 @@ For adult books, Milky opens the Shelfmates root URL with these query parameters
 | `saveBookCover` | Optional HTTPS cover URL |
 | `saveBookDescription` | Optional description |
 
-The producer sends a normal HTTPS URL, not `shelfmates://save`. The website
-receiver in `web/src/App.tsx` already captures this exact query contract,
-persists it through sign-in, resolves the shared catalogue record, asks the
-reader to choose when the match is ambiguous, and writes to the authenticated
-user's Firestore shelf only after resolution.
+The producer sends a normal HTTPS URL, not `shelfmates://save`. The web and
+native receivers accept this exact URL contract. The web receiver in
+`web/src/App.tsx` and the Android receiver in `MainActivity` both retain the
+request until the reader has authenticated and completed role selection.
 
-## Android receiver
+## Shared catalogue resolution and fallback
 
-The native app accepts the same HTTPS URL and parameter names, plus the
-legacy `shelfmates://save` URI for compatibility. It stores the validated
-request locally until Firebase authentication and role selection are complete.
-The receiving account is authoritative; the sender never supplies a user ID.
+Both clients use `https://storypal.atomic-shelf.com/api/catalogue` and follow
+the same resolution order:
 
-The Android package/application ID is
-`com.aistudio.shelfmates.readery`.
+1. If an ISBN is present, search for a matching ISBN-10 or ISBN-13 edition.
+2. If no ISBN match exists, search for an exact normalized title + author match.
+3. If one shared-catalogue record matches, save that record as a recommendation.
+4. If multiple records match, ask the reader to choose the correct record before saving.
+5. If no shared-catalogue record matches, save the Milky metadata as a recommendation.
+6. Network/server errors do not discard the pending handoff; the reader can retry.
+
+Both clients write under `users/{uid}/bookshelf/{bookId}` in Firestore, with
+`googleBooksId` empty for catalogue/Milky recommendations. Shared catalogue
+records carry `catalogueBookId`, `catalogueProvider=atomic-shelf`,
+`savedAsRecommendation`, `language`, validated `catalogueLinks`, and
+`catalogueEditions`. Metadata-only Milky recommendations use a stable
+`milky:isbn-...` or `milky:title-...` identity and preserve `sourceIsbn`.
+The web flow currently places handoffs on `To Read`; Android uses the same
+destination.
 
 ## Android App Links verification
 
-The Android manifest declares the HTTPS host with `android:autoVerify="true"`.
-For automatic native opening, publish
-`https://shelfmates.atomic-shelf.com/.well-known/assetlinks.json` with the
-SHA-256 fingerprint of the certificate that signs the distributed Android app.
-Use the Play App Signing certificate if Google Play signs the installed app;
-use the release APK signing certificate for direct APK distribution. Do not use
-a transient CI debug keystore fingerprint for production.
+The Android manifest declares
+`https://shelfmates.atomic-shelf.com/` with `android:autoVerify="true"`.
+Automatic opening requires a public Digital Asset Links statement at
+`https://shelfmates.atomic-shelf.com/.well-known/assetlinks.json`, served over
+HTTPS without redirects and with the correct release signing certificate.
 
-Until the matching Digital Asset Links statement is deployed and verified,
-the website remains the safe fallback and Android may show a chooser rather
-than opening the native app automatically.
+The application ID is `com.aistudio.shelfmates.readery`. The Android release
+signing configuration expects `KEYSTORE_PATH`, `STORE_PASSWORD`, and
+`KEY_PASSWORD`; CI currently builds a debug APK and does not have the release
+keystore. Do not publish a debug or guessed fingerprint as the production
+association. Obtain the SHA-256 certificate fingerprint from the Play Console
+App Signing page if Play App Signing is used, or from the actual release
+keystore if the APK is distributed directly.
 
-## Remaining acceptance work
+After the release fingerprint is supplied, add the matching statement to
+`web/public/.well-known/assetlinks.json`, deploy the Shelfmates web root, and
+verify the domain on a device with `adb shell pm verify-app-links --re-verify
+com.aistudio.shelfmates.readery` followed by
+`adb shell pm get-app-links com.aistudio.shelfmates.readery`.
 
-The web receiver currently performs shared-catalogue exact/ambiguous matching.
-The first native receiver implementation saves the supplied metadata directly
-to the authenticated user's `To Read` shelf; it still needs parity for shared
-catalogue resolution, ambiguity selection, and user-selected shelf placement
-before the cross-repository flow can be declared fully accepted.
+Until the matching statement is hosted and verified, the web receiver remains
+the safe fallback. No production assetlinks file or deployment is created by
+this feature branch.

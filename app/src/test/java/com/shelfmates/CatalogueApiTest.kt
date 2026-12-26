@@ -50,4 +50,34 @@ class CatalogueApiTest {
         assertEquals("9781234567890", CatalogueApi.normalizeIsbn("978-1-2345-6789-0"))
         assertTrue(CatalogueApi.matchIsbn(emptyList(), "").isEmpty())
     }
+
+    @Test fun milkyIdentityMatchesWebClientContract() {
+        assertEquals("isbn-9781234567890", CatalogueApi.milkyIdentity("Different title", "Writer", "978-1-2345-6789-0"))
+        assertEquals("title-the-book-a-writer", CatalogueApi.milkyIdentity("The Book", "A Writer", ""))
+    }
+
+    @Test fun firestoreCatalogueFieldsKeepOnlyHttpsDestinations() {
+        val book = SharedCatalogueBook(
+            id = "catalogue-1",
+            title = "The Book",
+            authors = listOf("A Writer"),
+            readingOptions = listOf(
+                com.shelfmates.data.remote.CatalogueReadingOption(
+                    provider = "Google_Books",
+                    kind = "preview",
+                    url = "https://books.example/preview"
+                ),
+                com.shelfmates.data.remote.CatalogueReadingOption(
+                    provider = "Unsafe",
+                    kind = "purchase",
+                    url = "http://unsafe.example/book"
+                )
+            )
+        )
+        val fields = CatalogueApi.firestoreFields(book)
+        assertEquals("atomic-shelf", fields["catalogueProvider"])
+        val links = fields["catalogueLinks"] as List<Map<String, String>>
+        assertEquals(1, links.size)
+        assertEquals("https://books.example/preview", links.single()["url"])
+    }
 }

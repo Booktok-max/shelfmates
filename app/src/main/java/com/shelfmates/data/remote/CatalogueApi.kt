@@ -266,10 +266,20 @@ object CatalogueApi {
         )
     }
 
-    fun milkyFirestoreFields(isbn: String): Map<String, Any?> {
+    fun milkyIdentity(title: String, author: String, isbn: String): String {
+        val normalized = normalizeIsbn(isbn)
+        if (normalized.isNotEmpty()) return "isbn-$normalized"
+        fun slug(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]+"), "-")
+            .trim('-')
+        return "title-${slug(title)}-${slug(author)}"
+    }
+
+    fun milkyFirestoreFields(isbn: String, identity: String): Map<String, Any?> {
         val normalized = normalizeIsbn(isbn)
         return buildMap {
-            put("catalogueBookId", "milky:$normalized")
+            put("catalogueBookId", "milky:$identity")
             put("catalogueProvider", "milky")
             put("savedAsRecommendation", true)
             put("catalogueLinks", emptyList<Map<String, String>>())

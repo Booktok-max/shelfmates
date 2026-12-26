@@ -1005,15 +1005,7 @@ class ShelfmatesRepository(private val dao: ShelfmatesDao) {
         val identity = if (sharedBook != null) {
             "catalogue_${sharedBook.id}"
         } else {
-            val slug = { value: String ->
-                java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
-                    .lowercase(java.util.Locale.ROOT)
-                    .replace(Regex("[^\\p{L}\\p{N}]+"), "-")
-                    .trim('-')
-            }
-            val stable = if (normalizedIsbn.isNotEmpty()) "isbn-$normalizedIsbn"
-                else "title-${slug(book.title)}-${slug(book.author)}"
-            "milky_$stable"
+            "milky_" + com.shelfmates.data.remote.CatalogueApi.milkyIdentity(book.title, book.author, normalizedIsbn)
         }
         val id = "saved_${user.id}_$identity"
         val existing = dao.getAllSavedBooksDirect(user.id).firstOrNull { it.id == id }
@@ -1049,9 +1041,10 @@ class ShelfmatesRepository(private val dao: ShelfmatesDao) {
         val catalogueFields = if (sharedBook != null) {
             com.shelfmates.data.remote.CatalogueApi.firestoreFields(sharedBook)
         } else {
-            com.shelfmates.data.remote.CatalogueApi.milkyFirestoreFields(normalizedIsbn).toMutableMap().apply {
-                put("catalogueBookId", "milky:${identity.removePrefix("milky_")}")
-            }
+            com.shelfmates.data.remote.CatalogueApi.milkyFirestoreFields(
+                normalizedIsbn,
+                identity.removePrefix("milky_")
+            )
         }
         val result = firebaseService.syncCatalogueBookToFirestoreShelf(user.id, entity, catalogueFields)
         if (result.isSuccess) {
