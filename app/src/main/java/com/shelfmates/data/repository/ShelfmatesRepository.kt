@@ -1050,7 +1050,7 @@ class ShelfmatesRepository(private val dao: ShelfmatesDao) {
             com.shelfmates.data.remote.CatalogueApi.firestoreFields(sharedBook)
         } else {
             com.shelfmates.data.remote.CatalogueApi.milkyFirestoreFields(normalizedIsbn).toMutableMap().apply {
-                put("catalogueBookId", "milky:$identity".removePrefix("milky_milky_"))
+                put("catalogueBookId", "milky:${identity.removePrefix("milky_")}")
             }
         }
         val result = firebaseService.syncCatalogueBookToFirestoreShelf(user.id, entity, catalogueFields)

@@ -162,6 +162,11 @@ class ShelfmatesViewModel(application: Application) : AndroidViewModel(applicati
     private val _authErrorMessage = MutableStateFlow<String?>(null)
     val authErrorMessage: StateFlow<String?> = _authErrorMessage.asStateFlow()
 
+    private val _catalogueHandoffChoices = MutableStateFlow<List<SharedCatalogueBook>>(emptyList())
+    val catalogueHandoffChoices: StateFlow<List<SharedCatalogueBook>> = _catalogueHandoffChoices.asStateFlow()
+    private var pendingCatalogueHandoff: com.shelfmates.data.model.CatalogueHandoff? = null
+    private var pendingCatalogueHandoffRaw: String? = null
+
     fun clearAuthError() {
         _authErrorMessage.value = null
     }
