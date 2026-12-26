@@ -92,10 +92,16 @@ Official references:
 4. Run the existing Shelfmates Gradle workflow and StoryPal CI on the feature branches after any code changes.
 5. Inspect StoryPal deployed origin, CORS configuration and cookie domain/SameSite requirements without changing production.
 6. Obtain a physical Fire tablet model/Fire OS version and local read-only toolchain inventory.
-7. Confirm Amazon Developer account and store-listing ownership/access.
+7. Owner has confirmed Amazon Developer Console access is not yet available; register an account under the intended legal owner before listing/submission.
+8. Physical Fire tablet is not available to the owner; use emulator + CI for development, then arrange an independent physical Fire device test before submission. Emulator results must not be represented as physical-device evidence.
 
 ## Tests and evidence
 - Source files and GitHub trees inspected remotely.
 - Branch comparisons performed for the historical handoff branches.
 - No local build, unit test, emulator, device install, or physical Fire OS test has been run.
 - No application code, backend, database, production credentials, Firebase rules, DNS or store listing changed in this audit.
+
+
+## Access-constrained execution update — 2026-12-26
+
+The owner confirmed they currently have neither an Amazon Developer Console account nor access to a physical Fire tablet. This does not block code adaptation, builds, automated tests or emulator testing. It does block Appstore listing/submission and final physical-device sign-off. Development validation will be labelled separately as CI VERIFIED, EMULATOR VERIFIED, or PHYSICAL FIRE VERIFIED. No production service, Firebase project setting, account migration, release signing secret or store listing is to be changed as a workaround. The owner intends to register their own developer account; external Fire-device testing will be arranged before submission.
