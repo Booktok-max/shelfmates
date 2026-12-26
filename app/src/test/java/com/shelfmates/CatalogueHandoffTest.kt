@@ -31,6 +31,8 @@ class CatalogueHandoffTest {
         assertNull(CatalogueHandoff.parse("shelfmates://save?title=Book"))
         assertNull(CatalogueHandoff.parse("https://save?saveBookTitle=Book&saveBookAuthor=A"))
         assertNull(CatalogueHandoff.parse("https://evil.example/?saveBookTitle=Book&saveBookAuthor=A"))
+        assertNull(CatalogueHandoff.parse("https://shelfmates.atomic-shelf.com:444/?saveBookTitle=Book&saveBookAuthor=A"))
+        assertNull(CatalogueHandoff.parse("https://user@shelfmates.atomic-shelf.com/?saveBookTitle=Book&saveBookAuthor=A"))
         assertNull(CatalogueHandoff.parse("https://shelfmates.atomic-shelf.com/other?saveBookTitle=Book&saveBookAuthor=A"))
         assertNull(CatalogueHandoff.parse("shelfmates://save?title=%ZZ&author=A"))
     }
