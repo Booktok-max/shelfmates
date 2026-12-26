@@ -25,7 +25,10 @@ data class CatalogueHandoff(
         .toString()
 
     companion object {
-        private const val SHELFMATES_HOST = "shelfmates.atomic-shelf.com"
+        private val SHELFMATES_HOSTS = setOf(
+            "shelfmate-89898.web.app",
+            "shelfmates.atomic-shelf.com"
+        )
 
         private fun digest(s: String) = MessageDigest.getInstance("SHA-256")
             .digest(s.toByteArray(Charsets.UTF_8))
@@ -54,7 +57,7 @@ data class CatalogueHandoff(
             val uri = URI(raw)
             val isLegacy = uri.scheme == "shelfmates" && uri.host == "save"
             val isMilkyHttps = uri.scheme == "https" &&
-                uri.host == SHELFMATES_HOST &&
+                uri.host?.lowercase(java.util.Locale.ROOT) in SHELFMATES_HOSTS &&
                 (uri.port == -1 || uri.port == 443) &&
                 (uri.path.isNullOrEmpty() || uri.path == "/") &&
                 uri.userInfo == null

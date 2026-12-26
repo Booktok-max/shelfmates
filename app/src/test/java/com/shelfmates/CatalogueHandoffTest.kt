@@ -15,7 +15,7 @@ class CatalogueHandoffTest {
 
     @Test fun parsesTheExactMilkyReadersHttpsContract() {
         val book = CatalogueHandoff.parse(
-            "https://shelfmates.atomic-shelf.com/?saveBookTitle=The+Book" +
+            "https://shelfmate-89898.web.app/?saveBookTitle=The+Book" +
                 "&saveBookAuthor=A+Writer&saveBookIsbn=978-1-2345-6789-0" +
                 "&saveBookCover=https%3A%2F%2Fexample.org%2Fcover.jpg" +
                 "&saveBookDescription=A+description"
@@ -27,13 +27,21 @@ class CatalogueHandoffTest {
         assertEquals("A description", book.description)
     }
 
+    @Test fun acceptsTheCustomHostDuringDnsMigration() {
+        val book = CatalogueHandoff.parse(
+            "https://shelfmates.atomic-shelf.com/?saveBookTitle=The+Book&saveBookAuthor=A+Writer"
+        )!!
+        assertEquals("The Book", book.title)
+        assertEquals("A Writer", book.author)
+    }
+
     @Test fun rejectsIncompleteOrUntrustedLinks() {
         assertNull(CatalogueHandoff.parse("shelfmates://save?title=Book"))
         assertNull(CatalogueHandoff.parse("https://save?saveBookTitle=Book&saveBookAuthor=A"))
         assertNull(CatalogueHandoff.parse("https://evil.example/?saveBookTitle=Book&saveBookAuthor=A"))
-        assertNull(CatalogueHandoff.parse("https://shelfmates.atomic-shelf.com:444/?saveBookTitle=Book&saveBookAuthor=A"))
-        assertNull(CatalogueHandoff.parse("https://user@shelfmates.atomic-shelf.com/?saveBookTitle=Book&saveBookAuthor=A"))
-        assertNull(CatalogueHandoff.parse("https://shelfmates.atomic-shelf.com/other?saveBookTitle=Book&saveBookAuthor=A"))
+        assertNull(CatalogueHandoff.parse("https://shelfmate-89898.web.app:444/?saveBookTitle=Book&saveBookAuthor=A"))
+        assertNull(CatalogueHandoff.parse("https://user@shelfmate-89898.web.app/?saveBookTitle=Book&saveBookAuthor=A"))
+        assertNull(CatalogueHandoff.parse("https://shelfmate-89898.web.app/other?saveBookTitle=Book&saveBookAuthor=A"))
         assertNull(CatalogueHandoff.parse("shelfmates://save?title=%ZZ&author=A"))
     }
 

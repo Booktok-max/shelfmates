@@ -44,10 +44,12 @@ destination.
 
 ## Android App Links verification
 
-The Android manifest declares
-`https://shelfmates.atomic-shelf.com/` with `android:autoVerify="true"`.
-Automatic opening requires a public Digital Asset Links statement at
-`https://shelfmates.atomic-shelf.com/.well-known/assetlinks.json`, served over
+The Android manifest declares the live Firebase host
+`https://shelfmate-89898.web.app/` with `android:autoVerify="true"`.
+The custom alias `shelfmates.atomic-shelf.com` remains accepted by the parser,
+but Milky uses the Firebase host until DNS ownership is completed. Automatic
+opening requires a public Digital Asset Links statement at
+`https://shelfmate-89898.web.app/.well-known/assetlinks.json`, served over
 HTTPS without redirects and with the correct release signing certificate.
 
 The application ID is `com.aistudio.shelfmates.readery`. The Android release
@@ -64,6 +66,9 @@ verify the domain on a device with `adb shell pm verify-app-links --re-verify
 com.aistudio.shelfmates.readery` followed by
 `adb shell pm get-app-links com.aistudio.shelfmates.readery`.
 
-Until the matching statement is hosted and verified, the web receiver remains
-the safe fallback. No production assetlinks file or deployment is created by
-this feature branch.
+Firebase Hosting previously ignored dotfiles through `**/.*`; this branch
+removes that exclusion and sets the correct JSON content type so a future
+`web/public/.well-known/assetlinks.json` is deployable. The file itself remains
+blocked on the actual release signing fingerprint. The custom domain also
+remains blocked on DNS ownership records. No production assetlinks file or
+deployment is created by this feature branch.

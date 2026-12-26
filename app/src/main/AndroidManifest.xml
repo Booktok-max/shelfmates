@@ -44,7 +44,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="shelfmates.atomic-shelf.com"
+                    android:host="shelfmate-89898.web.app"
                     android:path="/" />
             </intent-filter>
         </activity>

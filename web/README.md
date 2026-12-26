@@ -172,6 +172,30 @@ records above in the Cloudflare dashboard (or with a token carrying
 `Zone:DNS:Edit` for `atomic-shelf.com`) unblocks Firebase's automatic ownership
 check and certificate issuance — no further Firebase-side action is needed.
 
+### Android App Links
+
+Milky Readers currently hands adult books to the live Firebase hostname
+`https://shelfmate-89898.web.app/`. The custom hostname
+`shelfmates.atomic-shelf.com` remains a future alias until its Cloudflare DNS
+CNAME and ACME TXT records are published and Firebase reports the domain as
+hosted.
+
+The Android application ID is `com.aistudio.shelfmates.readery`. Once the
+actual release signing certificate SHA-256 fingerprint is available, publish
+the Digital Asset Links statement at
+`web/public/.well-known/assetlinks.json`. Vite copies files in `web/public`
+to `web/dist`; Firebase Hosting serves that static file before the SPA rewrite.
+The Hosting ignore list deliberately does not include `**/.*`, because that
+would exclude the required `.well-known` directory. The exact route is served
+with `Content-Type: application/json` and `Cache-Control: no-cache`.
+
+Do not add a placeholder or debug-key fingerprint as the production
+association. If Play App Signing is enabled, use the SHA-256 fingerprint from
+Play Console; otherwise use the release upload/distribution keystore
+fingerprint. The custom hostname can be added as a second statement/manifest
+host after DNS is verified. No assetlinks file is published and no Firebase
+deployment is performed by this branch.
+
 ## What is intentionally not on the web
 
 See [FEATURE-PARITY.md](./FEATURE-PARITY.md) for the full matrix. In short:
