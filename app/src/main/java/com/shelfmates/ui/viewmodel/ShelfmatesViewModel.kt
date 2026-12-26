@@ -40,6 +40,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 import android.content.Context
+import com.shelfmates.data.remote.CatalogueApi
+import com.shelfmates.data.remote.CatalogueLookupException
+import com.shelfmates.data.remote.CatalogueResolution
+import com.shelfmates.data.remote.SharedCatalogueBook
 import com.shelfmates.data.remote.ChatMessage
 import com.shelfmates.data.remote.ChatbotRole
 import com.shelfmates.data.remote.FirebaseService
@@ -1383,15 +1387,76 @@ class ShelfmatesViewModel(application: Application) : AndroidViewModel(applicati
                 val user = repository.currentUser.firstOrNull() ?: return@launch
                 val uid = firebaseAuthState.value.uid ?: return@launch
                 if (user.id != uid) return@launch
-                val result = repository.saveCatalogueHandoff(user, book)
-                if (result.isSuccess) {
-                    if (prefs.getString("pending", null) == raw) prefs.edit().remove("pending").apply()
-                    _uiState.value = _uiState.value.copy(userFeedbackMessage = "Saved ${book.title} to To Read.")
-                } else {
-                    _uiState.value = _uiState.value.copy(userFeedbackMessage = "Could not sync the book. Reopen the link to retry.")
+                when (val resolution = CatalogueApi.resolve(book.title, book.author, book.isbn)) {
+                    is CatalogueResolution.Found -> persistCatalogueHandoff(user, book, resolution.book, raw, prefs)
+                    is CatalogueResolution.Ambiguous -> {
+                        pendingCatalogueHandoff = book
+                        pendingCatalogueHandoffRaw = raw
+                        _catalogueHandoffChoices.value = resolution.matches
+                        _uiState.value = _uiState.value.copy(
+                            userFeedbackMessage = "More than one exact catalogue match was found. Choose the correct edition before saving."
+                        )
+                    }
+                    CatalogueResolution.NotFound -> persistCatalogueHandoff(user, book, null, raw, prefs)
                 }
-            } finally { catalogueSaving = false }
+            } catch (error: Exception) {
+                val reason = error.message ?: "A temporary error prevented the save."
+                _uiState.value = _uiState.value.copy(
+                    userFeedbackMessage = "$reason Your book has not been saved; the request is kept for retry."
+                )
+            } finally {
+                catalogueSaving = false
+            }
         }
+    }
+
+    private suspend fun persistCatalogueHandoff(
+        user: UserEntity,
+        book: com.shelfmates.data.model.CatalogueHandoff,
+        selectedBook: SharedCatalogueBook?,
+        raw: String,
+        prefs: android.content.SharedPreferences
+    ) {
+        val result = repository.saveCatalogueHandoff(user, book, selectedBook)
+        if (result.isFailure) throw result.exceptionOrNull() ?: IllegalStateException("Could not sync the book.")
+        if (prefs.getString("pending", null) == raw) prefs.edit().remove("pending").apply()
+        pendingCatalogueHandoff = null
+        pendingCatalogueHandoffRaw = null
+        _catalogueHandoffChoices.value = emptyList()
+        val savedTitle = selectedBook?.title ?: book.title
+        val suffix = if (selectedBook == null) " as a recommendation" else ""
+        _uiState.value = _uiState.value.copy(userFeedbackMessage = "Saved $savedTitle to To Read$suffix.")
+    }
+
+    fun chooseCatalogueHandoff(book: SharedCatalogueBook) {
+        if (catalogueSaving || !firebaseAuthState.value.isAuthenticated || _userRole.value == null) return
+        val pending = pendingCatalogueHandoff ?: return
+        val raw = pendingCatalogueHandoffRaw ?: return
+        val prefs = getApplication<android.app.Application>().getSharedPreferences("catalogue_handoff", android.content.Context.MODE_PRIVATE)
+        catalogueSaving = true
+        viewModelScope.launch {
+            try {
+                val user = repository.currentUser.firstOrNull() ?: return@launch
+                val uid = firebaseAuthState.value.uid ?: return@launch
+                if (user.id != uid) return@launch
+                persistCatalogueHandoff(user, pending, book, raw, prefs)
+            } catch (error: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    userFeedbackMessage = (error.message ?: "Could not save this edition.") + " Your request is still pending."
+                )
+            } finally {
+                catalogueSaving = false
+            }
+        }
+    }
+
+    fun dismissCatalogueHandoffChoices() {
+        val prefs = getApplication<android.app.Application>().getSharedPreferences("catalogue_handoff", android.content.Context.MODE_PRIVATE)
+        prefs.edit().remove("pending").apply()
+        pendingCatalogueHandoff = null
+        pendingCatalogueHandoffRaw = null
+        _catalogueHandoffChoices.value = emptyList()
+        _uiState.value = _uiState.value.copy(userFeedbackMessage = "Catalogue save cancelled.")
     }
 
     fun saveGoogleBookToShelf(

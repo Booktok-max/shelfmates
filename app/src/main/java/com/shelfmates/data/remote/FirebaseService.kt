@@ -449,6 +449,31 @@ class FirebaseService private constructor() {
     }
 
     /**
+     * Persist a catalogue-backed or Milky recommendation with the extra fields
+     * used by the web client. The shared bookshelf schema remains identical;
+     * metadata-only catalogue fields are merged alongside it.
+     */
+    suspend fun syncCatalogueBookToFirestoreShelf(
+        userId: String,
+        book: SavedBookEntity,
+        catalogueFields: Map<String, Any?>
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val fs = firestore ?: return@withContext Result.failure(IllegalStateException("Firestore is not initialized"))
+        try {
+            val payload = FirestoreShelfBook.fromEntity(book).toMap().toMutableMap()
+            payload.putAll(catalogueFields)
+            fs.collection("users").document(userId)
+                .collection("bookshelf").document(book.id)
+                .set(payload, SetOptions.merge()).await()
+            Log.d(TAG, "Successfully synced catalogue book \"${book.title}\" to Firestore")
+            Result.success(Unit)
+        } catch (error: Exception) {
+            Log.e(TAG, "Failed to sync catalogue book \"${book.title}\": ${error.message}")
+            Result.failure(error)
+        }
+    }
+
+    /**
      * Remove a book from Cloud Firestore
      */
     suspend fun deleteBookFromFirestoreShelf(userId: String, bookId: String): Result<Unit> = withContext(Dispatchers.IO) {

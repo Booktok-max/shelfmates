@@ -7,6 +7,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +40,7 @@ class MainActivity : ComponentActivity() {
                     val isSignedIn = authState.isAuthenticated
                     val isAuthenticating by viewModel.isAuthenticating.collectAsStateWithLifecycle()
                     val authError by viewModel.authErrorMessage.collectAsStateWithLifecycle()
+                    val catalogueChoices by viewModel.catalogueHandoffChoices.collectAsStateWithLifecycle()
 
                     LaunchedEffect(isSignedIn) {
                         if (isSignedIn) {
@@ -61,6 +66,34 @@ class MainActivity : ComponentActivity() {
                             isAuthenticated = isSignedIn,
                             isLoading = isAuthenticating,
                             errorMessage = authError
+                        )
+                    }
+                    if (catalogueChoices.isNotEmpty()) {
+                        AlertDialog(
+                            onDismissRequest = { viewModel.dismissCatalogueHandoffChoices() },
+                            title = { Text("Which edition did you mean?") },
+                            text = {
+                                Column {
+                                    Text("More than one exact catalogue match was found. Choose the correct record; nothing is saved until you select one.")
+                                    catalogueChoices.take(10).forEach { candidate ->
+                                        TextButton(onClick = { viewModel.chooseCatalogueHandoff(candidate) }) {
+                                            Column {
+                                                Text(candidate.title)
+                                                Text(candidate.authors.joinToString(", "))
+                                            }
+                                        }
+                                    }
+                                    if (catalogueChoices.size > 10) {
+                                        Text("Showing the first 10 matches.")
+                                    }
+                                }
+                            },
+                            confirmButton = {},
+                            dismissButton = {
+                                TextButton(onClick = { viewModel.dismissCatalogueHandoffChoices() }) {
+                                    Text("Cancel save")
+                                }
+                            }
                         )
                     }
                 }

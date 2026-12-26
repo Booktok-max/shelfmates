@@ -996,18 +996,67 @@ class ShelfmatesRepository(private val dao: ShelfmatesDao) {
             }
         }
 
-    suspend fun saveCatalogueHandoff(user: UserEntity, book: com.shelfmates.data.model.CatalogueHandoff): Result<Unit> {
-        val id = book.shelfId(user.id)
+    suspend fun saveCatalogueHandoff(
+        user: UserEntity,
+        book: com.shelfmates.data.model.CatalogueHandoff,
+        sharedBook: com.shelfmates.data.remote.SharedCatalogueBook?
+    ): Result<Unit> {
+        val normalizedIsbn = com.shelfmates.data.remote.CatalogueApi.normalizeIsbn(book.isbn)
+        val identity = if (sharedBook != null) {
+            "catalogue_${sharedBook.id}"
+        } else {
+            val slug = { value: String ->
+                java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+                    .lowercase(java.util.Locale.ROOT)
+                    .replace(Regex("[^\\p{L}\\p{N}]+"), "-")
+                    .trim('-')
+            }
+            val stable = if (normalizedIsbn.isNotEmpty()) "isbn-$normalizedIsbn"
+                else "title-${slug(book.title)}-${slug(book.author)}"
+            "milky_$stable"
+        }
+        val id = "saved_${user.id}_$identity"
         val existing = dao.getAllSavedBooksDirect(user.id).firstOrNull { it.id == id }
-        val entity = existing ?: SavedBookEntity(
-            id = id, userId = user.id, googleBooksId = book.identity,
-            title = book.title, authors = book.author, coverUrl = book.cover,
-            description = book.description, isbn13 = book.isbn,
-            category = BookShelfCategory.TO_READ, syncState = "PENDING"
+        val title = sharedBook?.title ?: book.title
+        val authors = sharedBook?.authors?.joinToString(", ")?.ifBlank { book.author } ?: book.author
+        val cover = sharedBook?.coverUrl?.ifBlank { book.cover } ?: book.cover
+        val description = sharedBook?.description?.ifBlank { book.description } ?: book.description
+        val genre = sharedBook?.genres?.joinToString(", ") ?: ""
+        val entity = (existing ?: SavedBookEntity(
+            id = id,
+            userId = user.id,
+            googleBooksId = "",
+            title = title,
+            authors = authors,
+            coverUrl = cover,
+            description = description,
+            genre = genre,
+            isbn13 = if (sharedBook == null && normalizedIsbn.matches(Regex("[0-9]{13}"))) normalizedIsbn else "",
+            category = BookShelfCategory.TO_READ,
+            syncState = "PENDING"
+        )).copy(
+            googleBooksId = "",
+            title = title,
+            authors = authors,
+            coverUrl = cover,
+            description = description,
+            genre = genre,
+            isbn13 = if (sharedBook == null && normalizedIsbn.matches(Regex("[0-9]{13}"))) normalizedIsbn else "",
+            category = BookShelfCategory.TO_READ,
+            syncState = "PENDING"
         )
         dao.insertSavedBook(entity)
-        val result = firebaseService.syncBookToFirestoreShelf(user.id, entity)
-        if (result.isSuccess) dao.insertSavedBook(entity.copy(syncState = "SYNCED", cloudSyncedAt = System.currentTimeMillis()))
+        val catalogueFields = if (sharedBook != null) {
+            com.shelfmates.data.remote.CatalogueApi.firestoreFields(sharedBook)
+        } else {
+            com.shelfmates.data.remote.CatalogueApi.milkyFirestoreFields(normalizedIsbn).toMutableMap().apply {
+                put("catalogueBookId", "milky:$identity".removePrefix("milky_milky_"))
+            }
+        }
+        val result = firebaseService.syncCatalogueBookToFirestoreShelf(user.id, entity, catalogueFields)
+        if (result.isSuccess) {
+            dao.insertSavedBook(entity.copy(syncState = "SYNCED", cloudSyncedAt = System.currentTimeMillis()))
+        }
         return result
     }
 
