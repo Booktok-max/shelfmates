@@ -1,0 +1,27 @@
+version: 2.1
+
+jobs:
+  web-build-and-test:
+    docker:
+      - image: cimg/node:24.0
+    working_directory: ~/project/web
+    steps:
+      - checkout:
+          path: ~/project
+      - run:
+          name: Install locked dependencies
+          command: npm ci
+      - run:
+          name: Type-check
+          command: npx tsc -b
+      - run:
+          name: Run web tests
+          command: npx vitest run
+      - run:
+          name: Build web app
+          command: npx vite build
+
+workflows:
+  web-ci:
+    jobs:
+      - web-build-and-test
