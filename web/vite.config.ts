@@ -43,6 +43,15 @@ export default defineConfig({
             // can end up in the cache key or the Cache Storage payload.
             options: { cacheName: 'google-books', expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 } },
           },
+          {
+            // The shared book catalogue is a public read API with no
+            // credential in the request, so its responses are safe to cache.
+            // NetworkFirst keeps the catalogue fresh while still letting the
+            // app open offline with the last results it saw.
+            urlPattern: /\/api\/catalogue\//,
+            handler: 'NetworkFirst',
+            options: { cacheName: 'catalogue', expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 } },
+          },
         ],
       },
     }),
