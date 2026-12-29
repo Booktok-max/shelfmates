@@ -1,262 +1,142 @@
-/**
- * Shared catalogue client for Shelfmates.
- *
- * The catalogue lives in StoryPal's PostgreSQL and is served by its public
- * read API. This client is the only place in the web app that knows about
- * it, so switching the catalogue off (or pointing it somewhere else) is a
- * one-line configuration change rather than an edit to every page.
- *
- * TWO THINGS THIS CLIENT WILL NOT DO
- *
- *   1. It never sends a credential. The catalogue API is a public read API;
- *      the provider credentials all live server-side in the importer. There
- *      is nothing secret to put in the bundle.
- *
- *   2. It never pretends a book is readable. The API reports availability
- *      honestly ("metadata_only", "preview", "external", "full_text") and
- *      this client passes that through unchanged, so the UI can say exactly
- *      what a reader will get.
- *
- * If the catalogue is not configured, `catalogueIsConfigured()` returns
- * false and the app keeps using Google Books exactly as it did before.
- */
-
-export interface CatalogueEdition {
-  isbn10: string | null
-  isbn13: string | null
-  editionTitle: string | null
-  publisher: string | null
-  publicationDate: string | null
-  language: string | null
-  pageCount: number | null
-}
-
-export interface CatalogueSource {
-  provider: string
-  externalId: string | null
-  sourceUrl: string | null
-  license: string | null
-  rightsStatus: string | null
-  publicDomain: boolean | null
-  attributionRequired: boolean
-  attributionText: string | null
-  redistributionAllowed: boolean
-  metadataAvailable: boolean
-  coverAvailable: boolean
-  previewAvailable: boolean
-  fullTextAvailable: boolean
-  downloadAvailable: boolean
-}
-
-export interface CatalogueReadingOption {
-  provider: string
-  kind: 'full_text_stored' | 'full_text_external' | 'preview' | 'borrow' | 'purchase'
-  format: string | null
-  url: string | null
-  license: string | null
-  attribution: string | null
-  territory: string | null
-  downloadUrl?: string
-}
-
-export interface CatalogueIdentifier {
-  provider: string
-  scheme: string
-  externalId: string
-}
-
-export interface CatalogueBook {
+export interface SharedCatalogueBook {
   id: string
   title: string
-  subtitle: string | null
-  description: string | null
   authors: string[]
-  language: string | null
-  audience: string
-  publicationYear: number | null
-  pageCount: number | null
   coverUrl: string | null
-  coverAttribution: string | null
-  availability: 'metadata_only' | 'preview' | 'external' | 'full_text'
-  rights: {
-    license: string | null
-    publicDomain: boolean | null
-    attributionRequired: boolean
-    jurisdiction: string | null
-  }
-  subjects: string[]
+  description: string | null
   genres: string[]
-  editions: CatalogueEdition[]
-  sources: CatalogueSource[]
-  readingOptions: CatalogueReadingOption[]
-  identifiers: CatalogueIdentifier[]
-  completeness: number
-  sourceCount: number
-  lastVerifiedAt: string | null
+  language: string | null
+  availability: string
+  editions?: Array<{ isbn10?: string | null; isbn13?: string | null; publisher?: string | null; publicationDate?: string | null; format?: string | null }>
+  readingOptions?: Array<{ provider: string; kind: string; format?: string | null; url?: string | null; attribution?: string | null; territory?: string | null }>
+  sources?: Array<{ provider: string; sourceUrl?: string | null; attributionText?: string | null }>
 }
 
-export interface CatalogueSearchResponse {
-  items: CatalogueBook[]
-  total: number
-  limit: number
-  offset: number
+export interface CatalogueLink {
+  label: string
+  kind: string
+  provider: string
+  url: string
 }
 
-export interface CatalogueFacets {
-  total: number
-  byLanguage: Array<{ value: string; count: number }>
-  byAudience: Array<{ value: string; count: number }>
-  byAvailability: Array<{ value: string; count: number }>
-  bySource: Array<{ value: string; count: number }>
-  byGenre: Array<{ value: string; label: string; count: number }>
-}
-
-const RAW_BASE = (import.meta.env.VITE_CATALOGUE_API_URL ?? '').trim()
-
-/** The catalogue origin, without a trailing slash. Empty when not configured. */
-export const catalogueBase = RAW_BASE.replace(/\/+$/, '')
-
-/** True when the app should query the shared catalogue. */
-export function catalogueIsConfigured(): boolean {
-  return catalogueBase.length > 0
-}
-
-function api(path: string): string {
-  if (!catalogueIsConfigured()) throw new Error('The book catalogue is not configured.')
-  return `${catalogueBase}${path}`
-}
-
-export interface CatalogueQuery {
-  q?: string
-  language?: string
-  audience?: string
-  genre?: string
-  availability?: string
-  source?: string
-  readable?: boolean
-  limit?: number
-  offset?: number
-  sort?: 'relevance' | 'title' | 'newest' | 'recently_added'
-}
-
-async function readJson<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const detail = await res.text().catch(() => '')
-    throw new Error(
-      detail
-        ? `The book catalogue returned an error (${res.status}).`
-        : `The book catalogue is temporarily unavailable (${res.status}).`
-    )
-  }
-  return (await res.json()) as T
-}
-
-export async function searchCatalogue(query: CatalogueQuery): Promise<CatalogueSearchResponse> {
-  const params = new URLSearchParams()
-  if (query.q) params.set('q', query.q)
-  if (query.language) params.set('language', query.language)
-  if (query.audience) params.set('audience', query.audience)
-  if (query.genre) params.set('genre', query.genre)
-  if (query.availability) params.set('availability', query.availability)
-  if (query.source) params.set('source', query.source)
-  if (query.readable) params.set('readable', 'true')
-  if (query.limit) params.set('limit', String(query.limit))
-  if (query.offset) params.set('offset', String(query.offset))
-  if (query.sort) params.set('sort', query.sort)
-
-  const res = await fetch(api(`/api/catalogue/books?${params.toString()}`), {
-    headers: { Accept: 'application/json' },
-  })
-  return readJson<CatalogueSearchResponse>(res)
-}
-
-export async function getCatalogueBook(id: string): Promise<CatalogueBook | null> {
-  const res = await fetch(api(`/api/catalogue/books/${encodeURIComponent(id)}`), {
-    headers: { Accept: 'application/json' },
-  })
-  if (res.status === 404) return null
-  const data = await readJson<{ book: CatalogueBook }>(res)
-  return data.book
-}
-
-export async function getCatalogueFacets(): Promise<CatalogueFacets | null> {
+function safeCatalogueUrl(value: unknown): string | null {
   try {
-    const res = await fetch(api('/api/catalogue/facets'), { headers: { Accept: 'application/json' } })
-    return await readJson<CatalogueFacets>(res)
+    const url = new URL(String(value ?? '').trim())
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null
+  } catch { return null }
+}
+
+/** Keep every validated reading/purchase/source destination from the shared catalogue. */
+export function catalogueLinks(book: Pick<SharedCatalogueBook, 'readingOptions' | 'sources'>): CatalogueLink[] {
+  const links = new Map<string, CatalogueLink>()
+  for (const option of book.readingOptions ?? []) {
+    const url = safeCatalogueUrl(option.url)
+    if (!url) continue
+    const provider = String(option.provider || 'Catalogue').replace(/[-_]/g, ' ')
+    const kind = String(option.kind || 'information')
+    const label = option.attribution?.trim() || ({ purchase: 'Buy this book', borrow: 'Borrow this book', preview: 'Read a preview', full_text_external: 'Read online', full_text_stored: 'Read online' } as Record<string, string>)[kind] || provider
+    links.set(url, { label, kind, provider, url })
+  }
+  for (const source of book.sources ?? []) {
+    const url = safeCatalogueUrl(source.sourceUrl)
+    if (!url || links.has(url)) continue
+    const provider = String(source.provider || 'Catalogue').replace(/[-_]/g, ' ')
+    links.set(url, { label: `View on ${provider}`, kind: 'source', provider, url })
+  }
+  return [...links.values()]
+}
+
+export type CatalogueLookupFailure = 'not-found' | 'ambiguous' | 'retryable' | 'invalid'
+
+export class CatalogueLookupError extends Error {
+  readonly kind: CatalogueLookupFailure
+  readonly matches: SharedCatalogueBook[]
+
+  constructor(kind: CatalogueLookupFailure, message: string, matches: SharedCatalogueBook[] = []) {
+    super(message)
+    this.name = 'CatalogueLookupError'
+    this.kind = kind
+    this.matches = matches
+  }
+}
+
+const CATALOGUE_API = (import.meta.env.VITE_CATALOGUE_API_URL as string | undefined)?.replace(/\/$/, '')
+  || 'https://storypal.atomic-shelf.com/api/catalogue'
+
+async function catalogueJson(url: string): Promise<any> {
+  let response: Response
+  try {
+    response = await fetch(url, { headers: { Accept: 'application/json' } })
   } catch {
-    return null
+    throw new CatalogueLookupError('retryable', 'The catalogue could not be reached. Your save is still pending.')
+  }
+
+  if (!response.ok) {
+    if (response.status === 404) throw new CatalogueLookupError('invalid', 'The catalogue endpoint or record was not found.')
+    if (response.status === 429 || response.status >= 500) {
+      throw new CatalogueLookupError('retryable', 'The catalogue is temporarily unavailable. Your save is still pending.')
+    }
+    throw new CatalogueLookupError('invalid', `The catalogue request was refused (${response.status}).`)
+  }
+
+  try {
+    return await response.json()
+  } catch {
+    throw new CatalogueLookupError('retryable', 'The catalogue returned an unreadable response. Your save is still pending.')
   }
 }
 
-/**
- * The Google Books volume id for a catalogue record, when it has one.
- *
- * The shared catalogue stores every provider identifier a record was seen
- * under, so a book that also exists on Google Books can be saved to a
- * shelf under its Google Books id. That keeps the existing shelf document
- * shape and the Android app's lookup working exactly as they did before --
- * the catalogue enriches discovery without changing how a saved book is
- * identified.
- */
-export function googleBooksIdFor(book: CatalogueBook): string | null {
-  const match = book.identifiers.find(
-    (i) => i.provider === 'google-books' && i.scheme === 'provider'
-  )
-  return match ? match.externalId : null
-}
-
-/** A human label for the availability state. */
-export function availabilityLabel(book: CatalogueBook): string {
-  switch (book.availability) {
-    case 'full_text':
-      return 'Read now'
-    case 'preview':
-      return 'Preview'
-    case 'external':
-      return 'Read at source'
-    default:
-      return 'Details only'
+export async function getSharedCatalogueBook(id: string): Promise<SharedCatalogueBook> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    throw new CatalogueLookupError('invalid', 'Invalid catalogue book identifier.')
   }
+  const data = await catalogueJson(`${CATALOGUE_API}/books/${encodeURIComponent(id)}?audience=adult`)
+  if (!data?.book?.id || !data.book.title) {
+    throw new CatalogueLookupError('invalid', 'Catalogue returned an invalid book record.')
+  }
+  return data.book as SharedCatalogueBook
 }
 
-/**
- * The best legitimate reading destination for a book.
- *
- * A locally-held full text wins, then a full text at the provider, then a
- * preview, then a borrow. A book with no reading option returns null, which
- * the UI renders as "no reading option yet" -- never as a dead link.
- */
-export function readingDestination(
-  book: CatalogueBook
-): { label: string; href: string; kind: CatalogueReadingOption['kind'] } | null {
-  const options = book.readingOptions ?? []
-  const stored = options.find((o) => o.kind === 'full_text_stored' && o.downloadUrl)
-  if (stored?.downloadUrl) {
-    return {
-      label: 'Read now',
-      href: `${catalogueBase}${stored.downloadUrl}`,
-      kind: 'full_text_stored',
+function normalize(value: string): string {
+  return value.toLocaleLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+}
+
+function normalizeIsbn(value: unknown): string {
+  return String(value ?? '').replace(/[^0-9Xx]/g, '').toUpperCase()
+}
+
+export async function findSharedCatalogueBook(input: {
+  title: string
+  author: string
+  isbn?: string
+}): Promise<SharedCatalogueBook> {
+  const isbn = normalizeIsbn(input.isbn)
+
+  // ISBN is the strongest edition identity. Query it directly first so a
+  // title variation cannot hide an existing shared-catalogue record.
+  if (isbn) {
+    const byIsbn = await catalogueJson(`${CATALOGUE_API}/books?q=${encodeURIComponent(`isbn:${isbn}`)}&limit=100&audience=adult`)
+    const isbnMatches = (Array.isArray(byIsbn.items) ? byIsbn.items as SharedCatalogueBook[] : []).filter((item) =>
+      (item.editions ?? []).some((edition) =>
+        [edition.isbn10, edition.isbn13].some((value) => normalizeIsbn(value) === isbn)
+      )
+    )
+    if (isbnMatches.length === 1) return isbnMatches[0]
+    if (isbnMatches.length > 1) {
+      throw new CatalogueLookupError('ambiguous', 'The ISBN matches more than one catalogue record. Choose the correct edition.', isbnMatches)
     }
   }
-  const external = options.find((o) => o.kind === 'full_text_external' && o.url)
-  if (external?.url) {
-    return { label: 'Read at source', href: external.url, kind: 'full_text_external' }
-  }
-  const preview = options.find((o) => o.kind === 'preview' && o.url)
-  if (preview?.url) {
-    return { label: 'Preview', href: preview.url, kind: 'preview' }
-  }
-  const borrow = options.find((o) => o.kind === 'borrow' && o.url)
-  if (borrow?.url) {
-    return { label: 'Borrow at source', href: borrow.url, kind: 'borrow' }
-  }
-  return null
-}
 
-/** The attribution line a reader should see for a catalogue record. */
-export function attributionFor(book: CatalogueBook): string | null {
-  const withText = (book.sources ?? []).find((s) => s.attributionText)
-  if (withText) return withText.attributionText
-  if (book.coverAttribution) return book.coverAttribution
-  return null
+  const data = await catalogueJson(`${CATALOGUE_API}/books?q=${encodeURIComponent(input.title)}&limit=100&audience=adult`)
+  const items = Array.isArray(data.items) ? data.items as SharedCatalogueBook[] : []
+  const title = normalize(input.title)
+  const author = normalize(input.author)
+  const matches = items.filter((item) =>
+    normalize(item.title ?? '') === title && (item.authors ?? []).some((name: string) => normalize(name) === author)
+  )
+  if (matches.length === 1) return matches[0]
+  if (matches.length > 1) {
+    throw new CatalogueLookupError('ambiguous', 'More than one exact catalogue match was found. Choose the correct edition.', matches)
+  }
+  throw new CatalogueLookupError('not-found', 'No exact catalogue match was found.')
 }

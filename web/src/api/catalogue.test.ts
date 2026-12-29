@@ -1,222 +1,104 @@
-import { describe, it, expect } from 'vitest'
-import {
-  catalogueIsConfigured,
-  googleBooksIdFor,
-  availabilityLabel,
-  readingDestination,
-  attributionFor,
-  type CatalogueBook,
-} from '../api/catalogue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { catalogueLinks, findSharedCatalogueBook } from './catalogue'
 
-/**
- * The catalogue client is the only place the web app knows about the
- * shared catalogue, so the rules it enforces are worth pinning:
- *
- *   - it reports availability exactly as the catalogue states it, and never
- *     dresses a metadata-only record up as a readable book;
- *   - it never invents a reading destination;
- *   - it prefers the Google Books id when the catalogue knows one, so a book
- *     saved to a shelf still resolves in the Android app.
- */
+const book = (id: string, title: string, authors: string[], editions: Array<{ isbn10?: string; isbn13?: string }> = []) => ({
+  id, title, authors, editions, coverUrl: null, description: null, genres: [], language: 'en', availability: 'metadata_only',
+})
 
-function book(overrides: Partial<CatalogueBook> = {}): CatalogueBook {
-  return {
-    id: '11111111-1111-1111-1111-111111111111',
-    title: 'A Book',
-    subtitle: null,
-    description: null,
-    authors: ['An Author'],
-    language: 'en',
-    audience: 'adult',
-    publicationYear: 1900,
-    pageCount: 100,
-    coverUrl: null,
-    coverAttribution: null,
-    availability: 'metadata_only',
-    rights: { license: null, publicDomain: null, attributionRequired: false, jurisdiction: null },
-    subjects: [],
-    genres: [],
-    editions: [],
-    sources: [],
-    readingOptions: [],
-    identifiers: [],
-    completeness: 50,
-    sourceCount: 1,
-    lastVerifiedAt: null,
-    ...overrides,
-  }
-}
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
-describe('catalogue client: availability', () => {
-  it('is not configured when no catalogue origin is set', () => {
-    // The test environment has no VITE_CATALOGUE_API_URL, which is the
-    // "leave the app on Google Books" configuration.
-    expect(catalogueIsConfigured()).toBe(false)
+describe('shared catalogue matching', () => {
+  it('resolves one exact title-and-author match', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ items: [book('one', 'Pride and Prejudice', ['Jane Austen'])] }),
+    }))
+    const result = await findSharedCatalogueBook({ title: 'Pride and Prejudice', author: 'Jane Austen' })
+    expect(result.id).toBe('one')
   })
 
-  it('labels a metadata-only record as details only', () => {
-    expect(availabilityLabel(book())).toBe('Details only')
+  it('queries by ISBN first and returns the matching catalogue description', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ items: [{ ...book('isbn-match', 'Pride and Prejudice', ['Jane Austen'], [{ isbn13: '9780141439518' }]), description: 'A proper catalogue blurb' }] }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await findSharedCatalogueBook({
+      title: 'Pride and Prejudice',
+      author: 'Jane Austen',
+      isbn: '978-0-14-143951-8',
+    })
+    expect(result.id).toBe('isbn-match')
+    expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get('q')).toBe('isbn:9780141439518')
+    vi.unstubAllGlobals()
   })
 
-  it('labels each availability state distinctly', () => {
-    expect(availabilityLabel(book({ availability: 'preview' }))).toBe('Preview')
-    expect(availabilityLabel(book({ availability: 'external' }))).toBe('Read at source')
-    expect(availabilityLabel(book({ availability: 'full_text' }))).toBe('Read now')
+  it('returns an explicit ambiguous result instead of silently choosing an edition', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ items: [
+        book('one', 'The Secret Garden', ['Frances Hodgson Burnett'], [{ isbn13: '9780000000001' }]),
+        book('two', 'The Secret Garden', ['Frances Hodgson Burnett'], [{ isbn13: '9780000000001' }]),
+      ] }),
+    }))
+    await expect(findSharedCatalogueBook({
+      title: 'The Secret Garden', author: 'Frances Hodgson Burnett', isbn: '9780000000001',
+    })).rejects.toMatchObject({ kind: 'ambiguous', matches: expect.arrayContaining([expect.objectContaining({ id: 'one' })]) })
+  })
+
+  it('classifies a true no-match as not-found so the caller can save a metadata recommendation', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ items: [] }),
+    }))
+    await expect(findSharedCatalogueBook({ title: 'A Modern Novel', author: 'An Author' }))
+      .rejects.toMatchObject({ kind: 'not-found' })
+  })
+
+  it('treats an HTTP 404 as a permanent endpoint or record failure', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }))
+    await expect(findSharedCatalogueBook({ title: 'A Book', author: 'An Author' }))
+      .rejects.toMatchObject({ kind: 'invalid' })
+  })
+
+  it('keeps transient server failures retryable instead of treating them as a catalogue miss', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }))
+    await expect(findSharedCatalogueBook({ title: 'A Book', author: 'An Author' }))
+      .rejects.toMatchObject({ kind: 'retryable' })
+  })
+
+  it('keeps network failures retryable', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    await expect(findSharedCatalogueBook({ title: 'A Book', author: 'An Author' }))
+      .rejects.toMatchObject({ kind: 'retryable' })
   })
 })
 
-describe('catalogue client: reading destination', () => {
-  it('offers no destination for a metadata-only record', () => {
-    expect(readingDestination(book())).toBeNull()
-  })
 
-  it('prefers a locally stored full text', () => {
-    const destination = readingDestination(
-      book({
-        availability: 'full_text',
-        readingOptions: [
-          {
-            provider: 'standardebooks',
-            kind: 'full_text_external',
-            format: 'EPUB',
-            url: 'https://standardebooks.org/ebooks/x/y',
-            license: null,
-            attribution: null,
-            territory: null,
-          },
-          {
-            provider: 'standardebooks',
-            kind: 'full_text_stored',
-            format: 'EPUB',
-            url: 'https://standardebooks.org/ebooks/x/y',
-            license: null,
-            attribution: null,
-            territory: 'US',
-            downloadUrl: '/api/free-library/books/standardebooks%3Ax%2Fy/download',
-          },
-        ],
-      })
-    )
-    expect(destination?.kind).toBe('full_text_stored')
-    expect(destination?.href).toContain('/api/free-library/books/')
-  })
-
-  it('falls back to a full text at the provider', () => {
-    const destination = readingDestination(
-      book({
-        availability: 'full_text',
-        readingOptions: [
-          {
-            provider: 'gutenberg',
-            kind: 'full_text_external',
-            format: 'EPUB',
-            url: 'https://www.gutenberg.org/ebooks/1',
-            license: null,
-            attribution: null,
-            territory: 'US',
-          },
-        ],
-      })
-    )
-    expect(destination?.kind).toBe('full_text_external')
-    expect(destination?.href).toBe('https://www.gutenberg.org/ebooks/1')
-  })
-
-  it('offers a borrow destination when that is all there is', () => {
-    const destination = readingDestination(
-      book({
-        availability: 'external',
-        readingOptions: [
-          {
-            provider: 'openlibrary',
-            kind: 'borrow',
-            format: null,
-            url: 'https://openlibrary.org/works/OL1W',
-            license: null,
-            attribution: null,
-            territory: null,
-          },
-        ],
-      })
-    )
-    expect(destination?.kind).toBe('borrow')
-  })
-
-  it('ignores a reading option with no URL rather than linking to nothing', () => {
-    const destination = readingDestination(
-      book({
-        readingOptions: [
-          {
-            provider: 'x',
-            kind: 'preview',
-            format: null,
-            url: null,
-            license: null,
-            attribution: null,
-            territory: null,
-          },
-        ],
-      })
-    )
-    expect(destination).toBeNull()
-  })
-})
-
-describe('catalogue client: shelf identity', () => {
-  it('uses the Google Books id when the catalogue knows one', () => {
-    expect(
-      googleBooksIdFor(
-        book({
-          identifiers: [
-            { provider: 'openlibrary', scheme: 'provider', externalId: 'OL1W' },
-            { provider: 'google-books', scheme: 'provider', externalId: 'gbook123' },
-          ],
-        })
-      )
-    ).toBe('gbook123')
-  })
-
-  it('returns null when the catalogue has no Google Books id', () => {
-    expect(
-      googleBooksIdFor(book({ identifiers: [{ provider: 'openlibrary', scheme: 'provider', externalId: 'OL1W' }] }))
-    ).toBeNull()
-  })
-})
-
-describe('catalogue client: attribution', () => {
-  it('prefers the source attribution text', () => {
-    expect(
-      attributionFor(
-        book({
-          coverAttribution: 'Cover credit',
-          sources: [
-            {
-              provider: 'gutenberg',
-              externalId: '1',
-              sourceUrl: null,
-              license: null,
-              rightsStatus: 'PUBLIC_DOMAIN',
-              publicDomain: true,
-              attributionRequired: true,
-              attributionText: 'Source: Project Gutenberg',
-              redistributionAllowed: false,
-              metadataAvailable: true,
-              coverAvailable: false,
-              previewAvailable: false,
-              fullTextAvailable: true,
-              downloadAvailable: false,
-            },
-          ],
-        })
-      )
-    ).toBe('Source: Project Gutenberg')
-  })
-
-  it('falls back to the cover attribution', () => {
-    expect(attributionFor(book({ coverAttribution: 'Cover credit' }))).toBe('Cover credit')
-  })
-
-  it('returns null when there is nothing to attribute', () => {
-    expect(attributionFor(book())).toBeNull()
+describe('shared catalogue link inheritance', () => {
+  it('keeps all safe reading, purchase and source links while removing duplicates and unsafe URLs', () => {
+    const links = catalogueLinks({
+      readingOptions: [
+        { provider: 'retailer', kind: 'purchase', url: 'https://books.example/buy', attribution: 'Buy from retailer' },
+        { provider: 'openlibrary', kind: 'borrow', url: 'https://openlibrary.org/works/OL1W' },
+        { provider: 'bad-source', kind: 'purchase', url: 'javascript:alert(1)' },
+      ],
+      sources: [
+        { provider: 'openlibrary', sourceUrl: 'https://openlibrary.org/works/OL1W' },
+        { provider: 'google-books', sourceUrl: 'https://books.google.com/books?id=abc' },
+        { provider: 'bad-source', sourceUrl: 'http://insecure.example/book' },
+      ],
+    })
+    expect(links).toHaveLength(3)
+    expect(links.map(link => link.url)).toEqual([
+      'https://books.example/buy',
+      'https://openlibrary.org/works/OL1W',
+      'https://books.google.com/books?id=abc',
+    ])
+    expect(links[0].label).toBe('Buy from retailer')
+    expect(links[1].kind).toBe('borrow')
   })
 })
