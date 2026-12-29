@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feat/android-catalogue-shelf-handoff, feat/android-catalogue-shelf-handoff-20261226 ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 # Least-privilege: this workflow only needs to read the repository.
 # It never requires repository secrets.

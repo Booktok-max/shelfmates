@@ -42,7 +42,7 @@ npm run dev                    # http://localhost:5173
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | yes | `686595151953` |
 | `VITE_FIREBASE_APP_ID` | yes | The Web app id (`1:686595151953:web:…`) |
 | `VITE_FIREBASE_MEASUREMENT_ID` | no | Analytics id; omit to disable analytics. |
-| `VITE_GOOGLE_BOOKS_KEY` | no | Google Books API key. Unset ⇒ the app sends unauthenticated requests (lower quota), exactly like an Android build without a key. If a configured key is rejected (expired/revoked/referrer mismatch) the client automatically retries keyless rather than breaking search. The web build uses a dedicated key restricted to the `books.googleapis.com` API and to the app's own HTTP referrers. It is sent in the `X-Goog-Api-Key` header, so it never appears in a request URL or a service-worker cache key. **The key in the repo `.env` is still the expired one** — that file feeds Android builds, so it was deliberately left untouched. |
+| `VITE_GOOGLE_BOOKS_KEY` | no | Google Books API key. Unset ⇒ the app sends unauthenticated requests (lower quota), exactly like an Android build without a key. If a configured key is rejected (expired/revoked/referrer mismatch) the client automatically retries keyless rather than breaking search. The web build uses a dedicated key restricted to the `books.googleapis.com` API and to the app's own HTTP referrers. It is sent in the `X-Goog-Api-Key` header, so it never appears in a request URL or a service-worker cache key. **The key in the repo .env is still the expired one** — that file feeds Android builds, so it was deliberately left untouched. |
 
 **No privileged secret is ever placed in this bundle.** There is no Admin SDK,
 no service-role key, and no database credential in the web app. The Gemini API
@@ -124,7 +124,7 @@ Gradle.
   is currently degraded provider-side (80–92% HTTP 503 `backendFailed` during
   verification). Requests get up to four attempts with exponential backoff and
   jitter; only 5xx and network errors are retried (a 429 is a daily quota). If
-  every attempt fails the UI says the service is temporarily unavailable — it
+   every attempt fails the UI says the service is temporarily unavailable — it
   never falls back to stale or invented results.
 
 ### Custom domain
@@ -157,20 +157,43 @@ domains, otherwise Google sign-in refuses to complete the redirect. It is
 already present. **No Google Cloud OAuth-client change is required:** the
 Firebase Web SDK signs in through the `shelfmate-89898.firebaseapp.com/__/auth/handler`
 redirect, where Google validates the *redirect URI* and Firebase validates the
-requesting origin against its own authorised-domains list. This was verified
-empirically against a preview-channel hostname that was never added to the
-OAuth client's JavaScript origins and which still reached Google's sign-in
-normally.
+requesting origin against its own authorised-domains list.
 
 **Status: blocked on DNS write access.** The Firebase custom domain exists but
-reports `ownershipState: OWNERSHIP_MISSING`, `hostState: HOST_UNHOSTED` and a
-temporary certificate that never finishes validating, because neither record
-exists in public DNS. The deployment credentials available in this environment
-hold Cloudflare `zone:read` only; the DNS API returns HTTP 403 for both listing
-and creating records, so the change cannot be applied here. Adding the two
-records above in the Cloudflare dashboard (or with a token carrying
-`Zone:DNS:Edit` for `atomic-shelf.com`) unblocks Firebase's automatic ownership
-check and certificate issuance — no further Firebase-side action is needed.
+requires its Cloudflare CNAME and rotating ACME TXT records. The required
+records must be obtained from Firebase and published in Cloudflare DNS-only
+mode; no other zone records or nameservers need to change.
+
+### Android App Links
+
+Milky Readers currently hands adult books to
+`https://shelfmate-89898.web.app/`. The custom hostname
+`shelfmates.atomic-shelf.com` remains a future alias until its Cloudflare DNS
+CNAME and ACME TXT records are published and Firebase reports the domain as
+hosted.
+
+The Android application ID is `com.aistudio.shelfmates.readery`. The public
+Digital Asset Links statement is now present at
+`web/public/.well-known/assetlinks.json` and binds this application ID to the
+initial release signing certificate fingerprint. Vite copies the file to
+`web/dist/.well-known/assetlinks.json`; Firebase Hosting is configured to
+serve it with `Content-Type: application/json` and `Cache-Control: no-cache`.
+The file is part of this feature branch only until the PR is reviewed and the
+web site is deliberately deployed.
+
+The keystore remains outside the repository at
+`%USERPROFILE%\AndroidSigning\Shelfmates\shelfmates-release.jks`. Back it up
+securely and never commit the keystore or its passwords. If Play App Signing is
+enabled later, verify the Play app-signing certificate fingerprint and update
+the statement if it differs from this initial direct-distribution certificate.
+
+After deployment, verify the URL returns HTTP 200 without redirects and has the
+correct content type. On a device with the release-signed app, run
+`adb shell pm verify-app-links --re-verify com.aistudio.shelfmates.readery`
+followed by
+`adb shell pm get-app-links com.aistudio.shelfmates.readery`.
+The custom hostname can be added as a second statement/manifest host after
+DNS ownership is verified.
 
 ## What is intentionally not on the web
 
@@ -178,6 +201,6 @@ See [FEATURE-PARITY.md](./FEATURE-PARITY.md) for the full matrix. In short:
 anything the Android app keeps in its **local Room database** (club content
 and threads, ARC campaigns, rewards, notifications, broadcasts, follows) has
 no shared backend, so it is not on the web. The Gemini chat and live-voice
-features need a server-side proxy before a browser can use them safely. The web
-app never displays placeholder or fabricated data in place of these — where a
-feature is unavailable the UI says so.
+features need a server-side proxy before a browser can use them safely. The
+web app never displays placeholder or fabricated data in place of these — where
+a feature is unavailable the UI says so.

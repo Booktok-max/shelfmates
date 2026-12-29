@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.aistudio.shelfmates.readery",
+      "sha256_cert_fingerprints": [
+        "E4:48:E6:B8:E7:99:8B:AD:45:33:D6:8F:D7:6D:14:AF:15:95:9B:DB:AE:EA:FB:F9:27:F0:E3:58:D6:4B:FE:A6"
+      ]
+    }
+  }
+]

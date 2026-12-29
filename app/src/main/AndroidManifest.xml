@@ -26,10 +26,27 @@
             android:theme="@style/Theme.MyApplication">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="shelfmates" android:host="save" />
+            </intent-filter>
+            <!-- Milky emits verified HTTPS App Links. assetlinks.json must
+                 publish this app's release signing certificate before Android
+                 can auto-open the native app without a chooser. The web app
+                 remains the fallback when the native app is absent. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="shelfmate-89898.web.app"
+                    android:path="/" />
             </intent-filter>
         </activity>
     </application>
-
 </manifest>
